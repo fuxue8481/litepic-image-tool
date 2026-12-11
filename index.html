@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>轻图 LitePic · 图片压缩转换工具</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#1c2433; --muted:#68738a;
+    --accent:#3b6fe0; --accent2:#7a5af8; --ok:#1f9d63; --line:#e3e8f2;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:linear-gradient(120deg,var(--accent),var(--accent2));color:#fff;padding:28px 20px 22px}
+  header .wrap{max-width:1060px;margin:0 auto}
+  header h1{margin:0;font-size:26px;letter-spacing:.5px}
+  header p{margin:6px 0 0;opacity:.92;font-size:14px}
+  main{max-width:1060px;margin:20px auto 40px;padding:0 16px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+  .drop{border:2px dashed #b9c6e4;border-radius:var(--radius);padding:34px 16px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s;background:#fbfcff}
+  .drop:hover,.drop.over{border-color:var(--accent);background:#eef3ff;color:var(--accent)}
+  .drop strong{font-size:17px;color:var(--ink)}
+  .controls{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin-top:16px}
+  .controls label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+  .controls select,.controls input[type=number]{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+  .controls input[type=range]{width:150px}
+  .qv{font-weight:700;color:var(--accent);min-width:38px}
+  .stats{display:flex;gap:24px;flex-wrap:wrap;font-size:14px}
+  .stats b{color:var(--accent)}
+  .stats .saved{color:var(--ok);font-weight:700}
+  .actions{margin-left:auto;display:flex;gap:10px}
+  button{border:0;border-radius:9px;padding:9px 16px;font-size:14px;cursor:pointer;background:var(--accent);color:#fff}
+  button.ghost{background:#eef1f8;color:var(--ink)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+  .item{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+  .item .thumb{height:150px;background:#eef1f8;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .item .thumb img{max-width:100%;max-height:100%;object-fit:contain}
+  .item .meta{padding:10px 12px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+  .item .meta .name{color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .meta .row{display:flex;justify-content:space-between}
+  .item .meta .down{color:var(--ok);font-weight:700}
+  .item .ops{padding:0 12px 12px;display:flex;gap:8px}
+  .item .ops button{flex:1;padding:7px 0;font-size:13px}
+  .empty{color:var(--muted);text-align:center;padding:26px 0;font-size:14px}
+  .compare{display:none}
+  .compare.show{display:block}
+  .cmp-box{position:relative;max-width:720px;margin:0 auto;border-radius:12px;overflow:hidden;border:1px solid var(--line);user-select:none}
+  .cmp-box img{display:block;width:100%}
+  .cmp-top{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}
+  .cmp-top img{width:100%;height:100%;object-fit:cover;display:block}
+  .cmp-line{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.4)}
+  .cmp-tag{position:absolute;top:8px;font-size:12px;background:rgba(0,0,0,.55);color:#fff;padding:3px 8px;border-radius:6px}
+  .cmp-range{width:100%;margin-top:10px}
+  footer{max-width:1060px;margin:0 auto 30px;padding:0 16px;color:var(--muted);font-size:12.5px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>轻图 LitePic</h1>
+    <p>浏览器本地图片压缩与格式转换 · 图片不上传服务器，全部在本机完成</p>
+  </div>
+</header>
+<main>
+  <section class="panel">
+    <div class="drop" id="drop">
+      <strong>拖放图片到这里，或点击选择</strong>
+      <div style="margin-top:6px;font-size:13px">支持 JPG / PNG / WebP / GIF，可多选</div>
+    </div>
+    <input type="file" id="picker" accept="image/*" multiple hidden>
+    <div class="controls">
+      <label>输出格式
+        <select id="fmt">
+          <option value="keep">保持原格式</option>
+          <option value="image/jpeg">JPG</option>
+          <option value="image/png">PNG</option>
+          <option value="image/webp">WebP</option>
+        </select>
+      </label>
+      <label>质量 <input type="range" id="quality" min="10" max="100" value="80"><span class="qv" id="qv">80%</span></label>
+      <label>最大宽度 <input type="number" id="maxw" min="0" step="10" value="0" style="width:84px"> px（0 = 不限制）</label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="stats">
+      <span>图片 <b id="stCount">0</b> 张</span>
+      <span>原始总大小 <b id="stBefore">0 KB</b></span>
+      <span>压缩后 <b id="stAfter">0 KB</b></span>
+      <span class="saved" id="stSaved"></span>
+      <span class="actions">
+        <button class="ghost" id="btnClear" disabled>清空</button>
+        <button id="btnAll" disabled>全部下载</button>
+      </span>
+    </div>
+  </section>
+
+  <section class="panel compare" id="comparePanel">
+    <div style="font-weight:700;margin-bottom:10px">压缩前后对比 <span id="cmpName" style="color:var(--muted);font-weight:400;font-size:13px"></span></div>
+    <div class="cmp-box" id="cmpBox">
+      <img id="cmpAfter" alt="压缩后">
+      <div class="cmp-top" id="cmpTop"><img id="cmpBefore" alt="原图"></div>
+      <div class="cmp-line" id="cmpLine"></div>
+      <span class="cmp-tag" style="left:8px">原图</span>
+      <span class="cmp-tag" style="right:8px">压缩后</span>
+    </div>
+    <input type="range" class="cmp-range" id="cmpRange" min="0" max="100" value="50">
+  </section>
+
+  <section class="panel">
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty">还没有图片，先添加几张试试</div>
+  </section>
+</main>
+<footer>轻图 LitePic · 纯前端实现，基于 Canvas API 在浏览器本地完成压缩与转换，不收集、不上传任何图片数据</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const items = []; // {file, name, beforeSize, width, height, blob, afterSize, outName, beforeUrl, afterUrl}
+const fmtSel = $('fmt'), qRange = $('quality'), maxwIn = $('maxw');
+
+function fmtBytes(n){
+  if(n < 1024) return n + ' B';
+  if(n < 1024*1024) return (n/1024).toFixed(1) + ' KB';
+  return (n/1024/1024).toFixed(2) + ' MB';
+}
+function extOf(type){
+  return {'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[type] || 'img';
+}
+function loadImage(url){
+  return new Promise((res, rej)=>{
+    const img = new Image();
+    img.onload = ()=>res(img);
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+async function processItem(it){
+  const img = await loadImage(it.beforeUrl);
+  it.width = img.naturalWidth; it.height = img.naturalHeight;
+  let w = it.width, h = it.height;
+  const maxw = parseInt(maxwIn.value, 10) || 0;
+  if(maxw > 0 && w > maxw){ h = Math.round(h * maxw / w); w = maxw; }
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const outType = fmtSel.value === 'keep' ? it.file.type : fmtSel.value;
+  if(outType === 'image/jpeg'){ ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,w,h); }
+  ctx.drawImage(img, 0, 0, w, h);
+  const quality = parseInt(qRange.value, 10) / 100;
+  it.blob = await new Promise(res => canvas.toBlob(res, outType, quality));
+  it.afterSize = it.blob.size;
+  it.outW = w; it.outH = h;
+  if(it.afterUrl) URL.revokeObjectURL(it.afterUrl);
+  it.afterUrl = URL.createObjectURL(it.blob);
+  const base = it.name.replace(/\.[^.]+$/, '');
+  it.outName = base + '-lite.' + extOf(outType);
+}
+async function processAll(){
+  for(const it of items){ await processItem(it); }
+  render();
+}
+function render(){
+  const grid = $('grid');
+  grid.innerHTML = '';
+  $('empty').style.display = items.length ? 'none' : 'block';
+  let tb = 0, ta = 0;
+  items.forEach((it, i)=>{
+    tb += it.beforeSize; ta += it.afterSize || 0;
+    const pct = it.afterSize ? Math.round((1 - it.afterSize/it.beforeSize)*100) : 0;
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML =
+      '<div class="thumb"><img src="' + it.afterUrl + '" alt=""></div>' +
+      '<div class="meta"><div class="name">' + it.name + '</div>' +
+      '<div class="row"><span>原始 ' + fmtBytes(it.beforeSize) + '</span><span>' + it.width + '×' + it.height + '</span></div>' +
+      '<div class="row"><span>压缩后 ' + fmtBytes(it.afterSize) + '</span><span class="down">-' + pct + '%</span></div>' +
+      '<div class="row"><span>输出 ' + it.outName + '</span><span>' + it.outW + '×' + it.outH + '</span></div></div>' +
+      '<div class="ops"><button data-act="cmp" data-i="' + i + '">对比</button>' +
+      '<button data-act="dl" data-i="' + i + '">下载</button>' +
+      '<button class="ghost" data-act="rm" data-i="' + i + '">移除</button></div>';
+    grid.appendChild(div);
+  });
+  $('stCount').textContent = items.length;
+  $('stBefore').textContent = fmtBytes(tb);
+  $('stAfter').textContent = fmtBytes(ta);
+  $('stSaved').textContent = tb ? ('共节省 ' + fmtBytes(tb-ta) + '（' + Math.round((1-ta/tb)*100) + '%）') : '';
+  $('btnAll').disabled = $('btnClear').disabled = !items.length;
+}
+function download(it){
+  const a = document.createElement('a');
+  a.href = it.afterUrl; a.download = it.outName;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+async function addFiles(fileList){
+  const files = [...fileList].filter(f => f.type.startsWith('image/'));
+  for(const f of files){
+    items.push({ file:f, name:f.name, beforeSize:f.size, beforeUrl:URL.createObjectURL(f) });
+  }
+  await processAll();
+}
+function showCompare(i){
+  const it = items[i];
+  $('comparePanel').classList.add('show');
+  $('cmpName').textContent = it.name + '（' + fmtBytes(it.beforeSize) + ' → ' + fmtBytes(it.afterSize) + '）';
+  $('cmpBefore').src = it.beforeUrl;
+  $('cmpAfter').src = it.afterUrl;
+  setCompare(50);
+  $('cmpRange').value = 50;
+  $('comparePanel').scrollIntoView({behavior:'smooth', block:'center'});
+}
+function setCompare(p){
+  $('cmpTop').style.clipPath = 'inset(0 ' + (100-p) + '% 0 0)';
+  $('cmpLine').style.left = p + '%';
+}
+
+const drop = $('drop'), picker = $('picker');
+drop.addEventListener('click', ()=>picker.click());
+picker.addEventListener('change', ()=>{ addFiles(picker.files); picker.value=''; });
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e, ev=>{ ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e, ev=>{ ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev=>addFiles(ev.dataTransfer.files));
+qRange.addEventListener('input', ()=>{ $('qv').textContent = qRange.value + '%'; });
+let reTimer = null;
+function scheduleReprocess(){ clearTimeout(reTimer); reTimer = setTimeout(processAll, 250); }
+qRange.addEventListener('change', scheduleReprocess);
+fmtSel.addEventListener('change', scheduleReprocess);
+maxwIn.addEventListener('change', scheduleReprocess);
+$('grid').addEventListener('click', ev=>{
+  const btn = ev.target.closest('button'); if(!btn) return;
+  const i = parseInt(btn.dataset.i, 10);
+  if(btn.dataset.act === 'dl') download(items[i]);
+  if(btn.dataset.act === 'cmp') showCompare(i);
+  if(btn.dataset.act === 'rm'){ items.splice(i,1); render(); }
+});
+$('btnAll').addEventListener('click', ()=>{
+  items.forEach((it, idx)=>setTimeout(()=>download(it), idx*350));
+});
+$('btnClear').addEventListener('click', ()=>{
+  items.length = 0;
+  $('comparePanel').classList.remove('show');
+  render();
+});
+$('cmpRange').addEventListener('input', e=>setCompare(parseInt(e.target.value,10)));
+
+// 演示模式：?demo=1 时自动生成示例图片，便于快速体验完整流程
+if(new URLSearchParams(location.search).get('demo') === '1'){
+  (async ()=>{
+    const samples = [
+      ['风景照片.jpg', ['#2b6cb0','#90cdf4','#fefcbf']],
+      ['产品图.png', ['#744210','#d69e2e','#fff5eb']],
+      ['海报设计.jpg', ['#553c9a','#b794f4','#faf5ff']]
+    ];
+    const files = [];
+    for(const [name, colors] of samples){
+      const c = document.createElement('canvas'); c.width = 1200; c.height = 800;
+      const x = c.getContext('2d');
+      const g = x.createLinearGradient(0,0,1200,800);
+      g.addColorStop(0, colors[0]); g.addColorStop(.55, colors[1]); g.addColorStop(1, colors[2]);
+      x.fillStyle = g; x.fillRect(0,0,1200,800);
+      x.fillStyle = 'rgba(255,255,255,.85)';
+      x.beginPath(); x.arc(880, 210, 90, 0, 7); x.fill();
+      x.fillStyle = 'rgba(0,0,0,.22)';
+      x.beginPath(); x.moveTo(0,800); x.lineTo(420,430); x.lineTo(760,800); x.closePath(); x.fill();
+      x.beginPath(); x.moveTo(520,800); x.lineTo(920,470); x.lineTo(1200,800); x.closePath(); x.fill();
+      const blob = await new Promise(r=>c.toBlob(r, name.endsWith('.png') ? 'image/png' : 'image/jpeg', .95));
+      files.push(new File([blob], name, {type: blob.type}));
+    }
+    await addFiles(files);
+    if(items.length) showCompare(0);
+  })();
+}
+</script>
+</body>
+</html>
